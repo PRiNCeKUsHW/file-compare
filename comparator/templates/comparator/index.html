@@ -1,0 +1,445 @@
+{% load dict_extras %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Diff Engine</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap');
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d0f12;
+      --surface:  #151820;
+      --surface2: #1c2030;
+      --border:   #262b35;
+      --accent:   #00e5a0;
+      --accent2:  #0090ff;
+      --danger:   #ff4d6a;
+      --warn:     #ffc947;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --new-bg:   rgba(0,229,160,.09);   --new-clr:  #00e5a0;
+      --rem-bg:   rgba(255,77,106,.09);  --rem-clr:  #ff4d6a;
+      --mod-bg:   rgba(255,201,71,.09);  --mod-clr:  #ffc947;
+      --radius:   6px;
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'IBM Plex Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+    body  { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.6; min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 0 2rem; display: flex; align-items: center; gap: 1rem;
+      height: 60px; position: sticky; top: 0; z-index: 200;
+    }
+    .logo-mark { width:32px;height:32px;background:var(--accent);border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:600;font-size:14px;color:#000;flex-shrink:0; }
+    .logo-text  { font-family:var(--mono);font-size:15px;font-weight:600;letter-spacing:.02em; }
+    .logo-text span { color:var(--accent); }
+
+    /* ── Layout ── */
+    main { max-width: 1200px; margin: 0 auto; padding: 2.5rem 2rem 5rem; }
+
+    /* ── Section label ── */
+    .section-label { font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin-bottom:1.25rem; }
+
+    /* ── Card ── */
+    .card { background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:2rem; }
+
+    /* ── Format selector ── */
+    .format-selector { display:flex;gap:.75rem;margin-bottom:1.75rem;flex-wrap:wrap; }
+    .fmt-btn {
+      display:flex;align-items:center;gap:.5rem;
+      background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius);
+      color:var(--muted);font-family:var(--mono);font-size:13px;font-weight:600;
+      padding:.55rem 1.1rem;cursor:pointer;transition:all .15s;
+      position:relative;
+    }
+    .fmt-btn:hover { border-color:var(--text);color:var(--text); }
+    .fmt-btn.active { border-color:var(--accent);color:var(--accent);background:rgba(0,229,160,.07); }
+    .fmt-btn .fmt-icon { font-size:1.1rem; }
+    .fmt-btn input[type=radio] { position:absolute;opacity:0;pointer-events:none; }
+    .fmt-error { color:var(--danger);font-family:var(--mono);font-size:12px;margin-top:-.75rem;margin-bottom:1rem; }
+
+    /* ── File grid ── */
+    .file-grid { display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.5rem; }
+    @media(max-width:640px){ .file-grid{grid-template-columns:1fr;} }
+
+    .file-field label { display:block;font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem; }
+    .file-field label strong { color:var(--accent); }
+
+    .drop-zone {
+      border:1.5px dashed var(--border);border-radius:var(--radius);
+      padding:1.4rem 1rem;text-align:center;cursor:pointer;
+      transition:border-color .2s,background .2s;position:relative;
+    }
+    .drop-zone:hover,.drop-zone.drag-over { border-color:var(--accent);background:rgba(0,229,160,.04); }
+    .drop-zone.has-file { border-color:var(--accent2);border-style:solid; }
+    .drop-zone input[type=file] { position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%; }
+    .drop-icon { font-size:1.8rem;margin-bottom:.3rem;display:block; }
+    .drop-label { font-size:13px;color:var(--muted); }
+    .drop-label strong { color:var(--text); }
+    .file-name { margin-top:.4rem;font-family:var(--mono);font-size:12px;color:var(--accent2);min-height:1.4em;word-break:break-all; }
+    .field-error { color:var(--danger);font-size:12px;font-family:var(--mono);margin-top:.35rem; }
+
+    /* ── Global error ── */
+    .global-error { background:rgba(255,77,106,.1);border:1px solid var(--danger);border-radius:var(--radius);color:var(--danger);padding:.75rem 1rem;font-family:var(--mono);font-size:13px;margin-bottom:1.5rem; }
+
+    /* ── Buttons ── */
+    .btn { display:inline-flex;align-items:center;gap:.5rem;background:var(--accent);color:#000;font-family:var(--mono);font-weight:600;font-size:13px;border:none;border-radius:var(--radius);padding:.65rem 1.4rem;cursor:pointer;transition:opacity .15s,transform .1s;letter-spacing:.04em;text-decoration:none; }
+    .btn:hover { opacity:.88;transform:translateY(-1px); }
+    .btn:active { transform:translateY(0); }
+    .btn-outline { background:transparent;color:var(--accent);border:1.5px solid var(--accent); }
+    .btn-outline:hover { background:rgba(0,229,160,.08); }
+    .btn:disabled { opacity:.4;cursor:not-allowed;transform:none; }
+
+    /* ── Spinner ── */
+    .spinner-wrap { display:none;align-items:center;gap:.6rem;font-family:var(--mono);font-size:13px;color:var(--muted);margin-left:.5rem; }
+    .spinner { width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg);} }
+
+    /* ── Divider ── */
+    .divider { height:1px;background:var(--border);margin:2.5rem 0; }
+
+    /* ── File Viewer (side-by-side) ── */
+    .viewer-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem; }
+    .viewer-grid { display:grid;grid-template-columns:1fr 1fr;gap:1rem; }
+    @media(max-width:768px){ .viewer-grid{grid-template-columns:1fr;} }
+
+    .viewer-pane { background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden; }
+    .viewer-pane-header { padding:.5rem 1rem;background:rgba(255,255,255,.03);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between; }
+    .viewer-pane-title { font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted); }
+    .viewer-pane-filename { font-family:var(--mono);font-size:12px;color:var(--text);word-break:break-all; }
+    .viewer-body {
+      overflow:auto;max-height:420px;
+      font-family:var(--mono);font-size:12px;line-height:1.7;
+      color:#c9d1e0;padding:1rem;white-space:pre;
+    }
+    /* line numbers via counter */
+    .viewer-body { counter-reset: line; }
+    .viewer-line { display:block; }
+    .viewer-line::before {
+      counter-increment:line;
+      content:counter(line);
+      display:inline-block;width:3em;color:var(--muted);
+      border-right:1px solid var(--border);margin-right:.75rem;
+      padding-right:.5rem;text-align:right;user-select:none;
+    }
+
+    /* ── Summary ── */
+    .summary { display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.25rem;align-items:center; }
+    .badge { display:inline-flex;align-items:center;gap:.4rem;font-family:var(--mono);font-size:12px;border-radius:4px;padding:4px 12px;font-weight:600; }
+    .badge-new      { background:var(--new-bg);color:var(--new-clr);border:1px solid rgba(0,229,160,.25); }
+    .badge-removed  { background:var(--rem-bg);color:var(--rem-clr);border:1px solid rgba(255,77,106,.25); }
+    .badge-modified { background:var(--mod-bg);color:var(--mod-clr);border:1px solid rgba(255,201,71,.25); }
+    .badge-total    { background:rgba(255,255,255,.04);color:var(--text);border:1px solid var(--border); }
+
+    /* ── Filter bar ── */
+    .filter-bar { display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem;align-items:center; }
+    .filter-btn { font-family:var(--mono);font-size:11px;background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--muted);padding:4px 12px;cursor:pointer;transition:all .15s;text-transform:uppercase;letter-spacing:.06em; }
+    .filter-btn:hover { border-color:var(--text);color:var(--text); }
+    .filter-btn.active { border-color:var(--accent);color:var(--accent);background:rgba(0,229,160,.07); }
+    .search-box { margin-left:auto;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:var(--mono);font-size:12px;padding:4px 10px;width:200px;outline:none;transition:border-color .15s; }
+    .search-box:focus { border-color:var(--accent2); }
+
+    /* ── Results table ── */
+    .row-meta { font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:.4rem; }
+    #visible-count { color:var(--text); }
+    .table-wrap { overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius); }
+    table { width:100%;border-collapse:collapse;font-size:13px; }
+    thead th { background:rgba(255,255,255,.03);font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding:.7rem 1rem;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap; }
+    tbody tr { border-bottom:1px solid var(--border);transition:background .1s; }
+    tbody tr:last-child { border-bottom:none; }
+    tbody tr:hover { background:rgba(255,255,255,.02); }
+    tbody td { padding:.65rem 1rem;vertical-align:middle; }
+    td.rule-name { font-family:var(--mono);font-size:13px;color:var(--text); }
+    td.category  { color:var(--muted);font-size:13px; }
+    .change-pill { display:inline-block;font-family:var(--mono);font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;border-radius:3px;padding:2px 8px; }
+    .pill-new      { background:var(--new-bg);color:var(--new-clr); }
+    .pill-removed  { background:var(--rem-bg);color:var(--rem-clr); }
+    .pill-modified { background:var(--mod-bg);color:var(--mod-clr); }
+
+    /* ── Empty state ── */
+    .empty-state { text-align:center;padding:3rem 1rem;color:var(--muted);font-family:var(--mono);font-size:13px; }
+    .empty-state .icon { font-size:2.5rem;margin-bottom:.5rem; }
+
+    /* ── Collapsible toggle ── */
+    .toggle-btn { background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--muted);font-family:var(--mono);font-size:11px;padding:3px 10px;cursor:pointer;transition:all .15s;text-transform:uppercase;letter-spacing:.06em; }
+    .toggle-btn:hover { border-color:var(--text);color:var(--text); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">Δ</div>
+  <span class="logo-text">file<span>diff</span>.engine</span>
+</header>
+
+<main>
+
+  <!-- ════════════════════════════════════════════
+       UPLOAD CARD
+  ═════════════════════════════════════════════ -->
+  <div class="card">
+    <p class="section-label">// Step 1 — Select Format &amp; Upload Files</p>
+
+    {% if error %}<div class="global-error">⚠ {{ error }}</div>{% endif %}
+
+    <form method="post" enctype="multipart/form-data" id="compare-form">
+      {% csrf_token %}
+
+      <!-- Format selector -->
+      <div class="format-selector" id="format-selector">
+        <label class="fmt-btn {% if form.file_format.value == '.xml' %}active{% endif %}" id="btn-xml">
+          <input type="radio" name="file_format" value=".xml" {% if form.file_format.value == '.xml' %}checked{% endif %}>
+          <span class="fmt-icon">📄</span> XML &nbsp;<code>.xml</code>
+        </label>
+        <label class="fmt-btn {% if form.file_format.value == '.txt' %}active{% endif %}" id="btn-txt">
+          <input type="radio" name="file_format" value=".txt" {% if form.file_format.value == '.txt' %}checked{% endif %}>
+          <span class="fmt-icon">📝</span> Text &nbsp;<code>.txt</code>
+        </label>
+        <label class="fmt-btn {% if form.file_format.value == '.db' %}active{% endif %}" id="btn-db">
+          <input type="radio" name="file_format" value=".db" {% if form.file_format.value == '.db' %}checked{% endif %}>
+          <span class="fmt-icon">🗄️</span> SQLite &nbsp;<code>.db</code>
+        </label>
+      </div>
+      {% if form.file_format.errors %}
+        {% for e in form.file_format.errors %}<p class="fmt-error">✕ {{ e }}</p>{% endfor %}
+      {% endif %}
+
+      <!-- File upload grid -->
+      <div class="file-grid">
+        <div class="file-field">
+          <label><strong>01</strong>&nbsp; Previous / Baseline File</label>
+          <div class="drop-zone" id="dz-prev">
+            <input type="file" name="previous_file" id="id_previous_file">
+            <span class="drop-icon">📂</span>
+            <p class="drop-label"><strong>Click or drag</strong> to upload</p>
+            <p class="file-name" id="fn-prev">{% if previous_filename %}{{ previous_filename }}{% endif %}</p>
+          </div>
+          {% if form.previous_file.errors %}{% for e in form.previous_file.errors %}<p class="field-error">✕ {{ e }}</p>{% endfor %}{% endif %}
+        </div>
+        <div class="file-field">
+          <label><strong>02</strong>&nbsp; Current / Newer File</label>
+          <div class="drop-zone" id="dz-curr">
+            <input type="file" name="current_file" id="id_current_file">
+            <span class="drop-icon">📄</span>
+            <p class="drop-label"><strong>Click or drag</strong> to upload</p>
+            <p class="file-name" id="fn-curr">{% if current_filename %}{{ current_filename }}{% endif %}</p>
+          </div>
+          {% if form.current_file.errors %}{% for e in form.current_file.errors %}<p class="field-error">✕ {{ e }}</p>{% endfor %}{% endif %}
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <button type="submit" class="btn" id="submit-btn">▶ &nbsp;Run Comparison</button>
+        <div class="spinner-wrap" id="spinner"><div class="spinner"></div> Comparing…</div>
+      </div>
+    </form>
+  </div>
+
+
+  {% if prev_preview or curr_preview %}
+
+  <div class="divider"></div>
+
+  <!-- ════════════════════════════════════════════
+       FILE VIEWER
+  ═════════════════════════════════════════════ -->
+  <div class="viewer-header">
+    <p class="section-label" style="margin:0;">// Step 2 — File Preview</p>
+    <button class="toggle-btn" id="viewer-toggle" onclick="toggleViewer()">▾ Collapse</button>
+  </div>
+
+  <div id="viewer-wrap">
+    <div class="viewer-grid">
+
+      <!-- Previous file pane -->
+      <div class="viewer-pane">
+        <div class="viewer-pane-header">
+          <span class="viewer-pane-title">Previous</span>
+          <span class="viewer-pane-filename">{{ previous_filename }}</span>
+        </div>
+        <div class="viewer-body" id="prev-viewer">{% for line in prev_preview.splitlines %}<span class="viewer-line">{{ line }}</span>
+{% endfor %}</div>
+      </div>
+
+      <!-- Current file pane -->
+      <div class="viewer-pane">
+        <div class="viewer-pane-header">
+          <span class="viewer-pane-title">Current</span>
+          <span class="viewer-pane-filename">{{ current_filename }}</span>
+        </div>
+        <div class="viewer-body" id="curr-viewer">{% for line in curr_preview.splitlines %}<span class="viewer-line">{{ line }}</span>
+{% endfor %}</div>
+      </div>
+
+    </div>
+  </div>
+
+  {% endif %}
+
+
+  {% if records is not None %}
+
+  <div class="divider"></div>
+
+  <!-- ════════════════════════════════════════════
+       COMPARISON REPORT
+  ═════════════════════════════════════════════ -->
+  <p class="section-label">// Step 3 — Comparison Report</p>
+
+  <!-- Summary badges -->
+  <div class="summary">
+    <span class="badge badge-new">+&nbsp; {{ summary.new }} new</span>
+    <span class="badge badge-removed">−&nbsp; {{ summary.removed }} removed</span>
+    <span class="badge badge-modified">~&nbsp; {{ summary.modified }} modified</span>
+    <span class="badge badge-total">∑&nbsp; {{ summary.total }} total</span>
+    {% if records %}
+      <a href="{% url 'comparator:download' %}" class="btn btn-outline" style="margin-left:auto;">↓ &nbsp;Download CSV</a>
+    {% endif %}
+  </div>
+
+  {% if records %}
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="new">New</button>
+      <button class="filter-btn" data-filter="removed">Removed</button>
+      <button class="filter-btn" data-filter="modified">Modified</button>
+      <input class="search-box" type="text" id="search-box" placeholder="Search rule / category…">
+    </div>
+
+    <p class="row-meta"><span id="visible-count">{{ records|length }}</span> of {{ records|length }} rows</p>
+
+    <div class="table-wrap">
+      <table id="results-table">
+        <thead>
+          <tr>
+            <th>Changes</th>
+            <th>Categories</th>
+            <th>RuleName / Derivedgeometry</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+          <tr data-change="{{ row.changes }}">
+            <td><span class="change-pill pill-{{ row.changes }}">{{ row.changes }}</span></td>
+            <td class="category">{{ row.categories|default:"—" }}</td>
+            <td class="rule-name">{{ row|get_item:"RuleName/Derivedgeometry" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  {% else %}
+    <div class="empty-state">
+      <div class="icon">✓</div>
+      No differences found — the two files are identical.
+    </div>
+  {% endif %}
+
+  {% endif %}
+
+</main>
+
+<script>
+/* ── Format selector ── */
+document.querySelectorAll('.fmt-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    // Update file accept attr to match chosen format
+    const val = btn.querySelector('input[type=radio]').value;
+    ['id_previous_file','id_current_file'].forEach(id => {
+      document.getElementById(id).accept = val;
+    });
+  });
+});
+
+/* ── Drag & drop + file name display ── */
+function initDropZone(dzId, inputId, labelId) {
+  const dz    = document.getElementById(dzId);
+  const input = document.getElementById(inputId);
+  const label = document.getElementById(labelId);
+  input.addEventListener('change', () => {
+    if (input.files[0]) {
+      label.textContent = input.files[0].name;
+      dz.classList.add('has-file');
+    }
+  });
+  ['dragenter','dragover'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.add('drag-over'); }));
+  ['dragleave','drop'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.remove('drag-over'); }));
+  dz.addEventListener('drop', e => {
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      const dt = new DataTransfer(); dt.items.add(file);
+      input.files = dt.files;
+      label.textContent = file.name;
+      dz.classList.add('has-file');
+    }
+  });
+}
+initDropZone('dz-prev','id_previous_file','fn-prev');
+initDropZone('dz-curr','id_current_file','fn-curr');
+
+/* ── Spinner on submit ── */
+document.getElementById('compare-form').addEventListener('submit', () => {
+  document.getElementById('spinner').style.display = 'flex';
+  document.getElementById('submit-btn').disabled = true;
+});
+
+/* ── Collapsible viewer ── */
+function toggleViewer() {
+  const wrap = document.getElementById('viewer-wrap');
+  const btn  = document.getElementById('viewer-toggle');
+  if (!wrap) return;
+  if (wrap.style.display === 'none') {
+    wrap.style.display = '';
+    btn.textContent = '▾ Collapse';
+  } else {
+    wrap.style.display = 'none';
+    btn.textContent = '▸ Expand';
+  }
+}
+
+/* ── Filter & search ── */
+const filterBtns = document.querySelectorAll('.filter-btn');
+const searchBox  = document.getElementById('search-box');
+const tbody      = document.querySelector('#results-table tbody');
+const countEl    = document.getElementById('visible-count');
+
+function applyFilters() {
+  if (!tbody) return;
+  const active = document.querySelector('.filter-btn.active')?.dataset.filter ?? 'all';
+  const q = (searchBox?.value ?? '').toLowerCase();
+  let visible = 0;
+  tbody.querySelectorAll('tr').forEach(row => {
+    const show = (active === 'all' || row.dataset.change === active)
+              && (!q || row.textContent.toLowerCase().includes(q));
+    row.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+  if (countEl) countEl.textContent = visible;
+}
+filterBtns.forEach(btn => btn.addEventListener('click', () => {
+  filterBtns.forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilters();
+}));
+searchBox?.addEventListener('input', applyFilters);
+
+/* ── Sync viewer scroll ── */
+const prevV = document.getElementById('prev-viewer');
+const currV = document.getElementById('curr-viewer');
+if (prevV && currV) {
+  prevV.addEventListener('scroll', () => { currV.scrollTop = prevV.scrollTop; });
+  currV.addEventListener('scroll', () => { prevV.scrollTop = currV.scrollTop; });
+}
+</script>
+</body>
+</html>

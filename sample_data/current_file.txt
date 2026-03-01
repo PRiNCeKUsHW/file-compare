@@ -1,0 +1,6 @@
+# Current ruleset
+RuleAlpha=Geometry|threshold=10|enabled=true
+RuleBeta=Validation|threshold=99|enabled=false
+DerivedShape_001=DerivedGeometry|formula=A+B|precision=2
+RuleDelta=Topology|threshold=3|enabled=true
+RuleEpsilon=Validation|threshold=7|enabled=true

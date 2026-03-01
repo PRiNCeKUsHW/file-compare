@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Rules>
+    <Rule>
+        <Name>RuleAlpha</Name>
+        <Category>Geometry</Category>
+        <Threshold>10</Threshold>
+        <Enabled>true</Enabled>
+    </Rule>
+    <Rule>
+        <Name>RuleBeta</Name>
+        <Category>Validation</Category>
+        <Threshold>99</Threshold>
+        <Enabled>false</Enabled>
+    </Rule>
+    <Rule>
+        <Name>DerivedShape_001</Name>
+        <Category>DerivedGeometry</Category>
+        <Formula>A + B</Formula>
+        <Precision>2</Precision>
+    </Rule>
+    <Rule>
+        <Name>RuleDelta</Name>
+        <Category>Topology</Category>
+        <Threshold>3</Threshold>
+        <Enabled>true</Enabled>
+    </Rule>
+    <Rule>
+        <Name>RuleEpsilon</Name>
+        <Category>Validation</Category>
+        <Threshold>7</Threshold>
+        <Enabled>true</Enabled>
+    </Rule>
+</Rules>

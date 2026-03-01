@@ -1,0 +1,22 @@
+{
+  "RuleAlpha": {
+    "category": "Geometry",
+    "threshold": 10,
+    "enabled": true
+  },
+  "RuleBeta": {
+    "category": "Validation",
+    "threshold": 5,
+    "enabled": true
+  },
+  "RuleGamma": {
+    "category": "Geometry",
+    "threshold": 20,
+    "enabled": false
+  },
+  "DerivedShape_001": {
+    "category": "DerivedGeometry",
+    "formula": "A + B",
+    "precision": 2
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "RuleAlpha": {
+    "category": "Geometry",
+    "threshold": 10,
+    "enabled": true
+  },
+  "RuleBeta": {
+    "category": "Validation",
+    "threshold": 99,
+    "enabled": false
+  },
+  "DerivedShape_001": {
+    "category": "DerivedGeometry",
+    "formula": "A + B",
+    "precision": 2
+  },
+  "RuleDelta": {
+    "category": "Topology",
+    "threshold": 3,
+    "enabled": true
+  },
+  "RuleEpsilon": {
+    "category": "Validation",
+    "threshold": 7,
+    "enabled": true
+  }
+}
